@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "586232977436",
+    "project_id": "socialmediaapp-df3fa",
+    "storage_bucket": "socialmediaapp-df3fa.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:586232977436:android:d3eba01aeb433a1bcde7d9",
+        "android_client_info": {
+          "package_name": "com.example.my_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAQTDwj__4xSKcmniXI4oq7PwEpwtIulZM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:586232977436:android:fabff4850ffd69cfcde7d9",
+        "android_client_info": {
+          "package_name": "com.example.social_media"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAQTDwj__4xSKcmniXI4oq7PwEpwtIulZM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
