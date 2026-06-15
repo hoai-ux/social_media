@@ -71,6 +71,20 @@ class PostService {
       throw Exception("Error loading posts: $e");
     }
   }
+  Stream<List<PostModel>> getPostsStream() {
+    return postsCollection
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map(
+          (snapshot) => snapshot.docs
+          .map(
+            (doc) => PostModel.fromJson(
+          doc.data() as Map<String, dynamic>,
+        ),
+      )
+          .toList(),
+    );
+  }
 
   /// Tải bài viết theo userId và lọc theo visibility
   /// Nếu là chính chủ: lấy tất cả bài viết

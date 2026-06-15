@@ -1,10 +1,9 @@
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:social_media/services/cloudinary_service.dart';
-import '../../services/auth_service.dart';
+import 'package:email_otp/email_otp.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'otp_screen.dart';
 import '../auth/login_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -35,7 +34,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
 
-  final AuthService _authService = AuthService();
   final String _defaultAvatar =
       'https://cdn2.fptshop.com.vn/small/avatar_trang_1_cd729c335b.jpg';
 
@@ -63,20 +61,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
       allowedExtensions: ['jpg', 'jpeg', 'png'],
     );
     if (_pickerResult != null) {
-      // Lưu ý: Nếu chạy trên Web, path sẽ là null và gây lỗi ở đây.
       setState(() {
         _selectedImage = File(_pickerResult!.files.single.path!);
       });
     }
   }
 
-  Future<String> _uploadAvatar(String uid) async {
-    if (_selectedImage == null) return _defaultAvatar;
-    final url = await uploadToCloudinary(_pickerResult);
-    return url.isNotEmpty ? url : _defaultAvatar;
-  }
-
-  // Đồng bộ style Textfield với màn hình Login
   InputDecoration _fieldDec(String label, {Widget? suffix}) {
     return InputDecoration(
       labelText: label,
@@ -103,10 +93,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
     required void Function(T?) onChanged,
   }) {
     return DropdownButtonFormField<T>(
-      isExpanded: true, // 1. BẮT BUỘC THÊM: Ép text bên trong tự động cắt ngắn (ellipsis) thay vì đẩy viền
+      isExpanded: true,
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: const TextStyle(color: Colors.black54, fontSize: 13), // Thu nhỏ text label một chút
+        labelStyle: const TextStyle(color: Colors.black54, fontSize: 13),
         filled: true,
         fillColor: Colors.grey.shade100,
         border: OutlineInputBorder(
@@ -117,13 +107,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: Colors.blue.shade400, width: 2),
         ),
-        // 2. QUAN TRỌNG: Giảm padding ngang từ 16 xuống 8 để 3 ô có không gian thở
         contentPadding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
       ),
       initialValue: value,
       items: items,
       onChanged: onChanged,
-      // 3. Rút gọn câu thông báo lỗi để tránh việc hiển thị chữ làm vỡ layout
       validator: (v) => v == null ? 'Chọn' : null,
       dropdownColor: Colors.white,
     );
@@ -135,54 +123,65 @@ class _RegisterScreenState extends State<RegisterScreen> {
       setState(() => _error = 'Mật khẩu không khớp!');
       return;
     }
+
+    // Ràng buộc chọn ngày sinh
+    if (_day == null || _month == null || _year == null) {
+      setState(() => _error = 'Vui lòng chọn đầy đủ ngày tháng năm sinh!');
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _error = null;
     });
 
     try {
-      final res = await _authService.createAccountWithEmail(
-        _emailCtrl.text.trim(),
-        _passwordCtrl.text.trim(),
+      // 1. Cấu hình máy chủ gửi mail
+      EmailOTP.setSMTP(
+        host: 'smtp.gmail.com',
+        emailPort: EmailPort.port465,
+        secureType: SecureType.ssl,
+        username: dotenv.env['EMAIL_USERNAME']!,
+        password: dotenv.env['EMAIL_PASSWORD']!,
       );
-      if (res != 'Account Created') {
-        setState(() {
-          _error = res;
-          _isLoading = false;
-        });
-        return;
+
+
+      // 2. Cấu hình định dạng mã OTP
+      EmailOTP.config(
+        appName: 'Zalo+ Clone',
+        otpType: OTPType.numeric,
+        otpLength: 6,
+        emailTheme: EmailTheme.v1,
+      );
+
+      // 3. Gửi OTP đến email người dùng điền trong ô Textfield
+      bool isSent = await EmailOTP.sendOTP(email: _emailCtrl.text.trim());
+
+      if (isSent) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(' Đã gửi mã OTP đến ${_emailCtrl.text.trim()}')),
+        );
+
+        // 4. Chuyển sang OtpScreen kèm theo dữ liệu đã nhập
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => OtpScreen(
+              email: _emailCtrl.text.trim(),
+              password: _passwordCtrl.text.trim(),
+              username: _usernameCtrl.text.trim(),
+              gender: _gender,
+              dob: DateTime(_year!, _month!, _day!),
+              avatarFile: _selectedImage,
+            ),
+          ),
+        );
+      } else {
+        setState(() => _error = 'Không thể gửi mã OTP. Vui lòng kiểm tra lại email.');
       }
-
-      final user = FirebaseAuth.instance.currentUser!;
-      final avatarUrl = await _uploadAvatar(user.uid);
-      final dob = DateTime(_year!, _month!, _day!);
-
-      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-        'email': user.email,
-        'username': _usernameCtrl.text.trim(),
-        'avatar': avatarUrl,
-        'gender': _gender,
-        'dateOfBirth': Timestamp.fromDate(dob),
-        'status': 'offline',
-        'created_at': Timestamp.now(),
-      });
-
-      await user.sendEmailVerification();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('✅ Đã gửi email xác minh đến ${user.email}')),
-      );
-      await Future.delayed(const Duration(seconds: 2));
-      if (!mounted) return;
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (_) => const LoginScreen()),
-            (route) => false,
-      );
-    } on FirebaseAuthException catch (e) {
-      setState(() => _error = 'Đăng ký thất bại: ${e.message}');
-    } catch (_) {
-      setState(() => _error = 'Lỗi không xác định, thử lại sau.');
+    } catch (e) {
+      setState(() => _error = 'Lỗi hệ thống: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -201,7 +200,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Background Gradient đồng bộ Login
+          // Background
           Container(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -362,7 +361,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                         if (_error != null) ...[
                           const SizedBox(height: 16),
-                          Text(_error!, style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                          Text(_error!, style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold), textAlign: TextAlign.center,),
                         ],
                         const SizedBox(height: 24),
 

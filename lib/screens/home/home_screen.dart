@@ -18,6 +18,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
+  final ChatService _chatService = ChatService();
 
   // Các Screen
   final List<Widget> _screens = [
@@ -37,11 +38,14 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return StreamBuilder<DocumentSnapshot>(
       // Đổi thành ChatService
-      stream: ChatService().listenToIncomingCalls(),
+      stream: _chatService.listenToIncomingCalls(),
       builder: (context, snapshot) {
 
         Widget mainAppContent = Scaffold(
-          body: _screens[_selectedIndex],
+          body: IndexedStack(
+            index: _selectedIndex,
+            children: _screens,
+          ),
           bottomNavigationBar: BottomNavigationBar(
             currentIndex: _selectedIndex,
             onTap: _onPress,
@@ -72,7 +76,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   isVideoCall: callData['isVideo'],
 
                   onAccept: () async {
-                    await ChatService().clearCallSignal(FirebaseAuth.instance.currentUser!.uid);
+                    await _chatService.clearCallSignal(FirebaseAuth.instance.currentUser!.uid);
 
                     if (!context.mounted) return;
                     Navigator.push(
@@ -83,7 +87,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           receiverUsername: callData['callerName'],
                           receiverAvatar: callData['callerAvatar'],
                           isVideoCall: callData['isVideo'],
-                          isCaller: false, // THÊM DÒNG NÀY: Khẳng định đây là người nghe máy
+                          isCaller: false,
                         ),
                       ),
                     );

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../profile/user_profile_screen.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 class FriendsListTab extends StatelessWidget {
   const FriendsListTab({super.key});
@@ -16,7 +17,7 @@ class FriendsListTab extends StatelessWidget {
           .doc(currentUid)
           .collection('friends')
           .orderBy('since', descending: true)
-          .snapshots(),
+          .snapshots(), // Vì bạn đã bật persistenceEnabled ở main, snapshots() này sẽ tự động đọc từ cache khi mất mạng
       builder: (ctx, snap) {
         if (snap.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
@@ -33,12 +34,11 @@ class FriendsListTab extends StatelessWidget {
             final friendUid = docs[i].id;
             final sinceDate = (docs[i]['since'] as Timestamp).toDate();
 
-            // THAY ĐỔI 1: Dùng StreamBuilder để lắng nghe trạng thái Online realtime
             return StreamBuilder<DocumentSnapshot>(
               stream: FirebaseFirestore.instance
                   .collection('users')
                   .doc(friendUid)
-                  .snapshots(), // Dùng snapshots() thay vì get()
+                  .snapshots(),
               builder: (c2, snap2) {
                 if (snap2.connectionState == ConnectionState.waiting) {
                   return const ListTile(
@@ -53,24 +53,22 @@ class FriendsListTab extends StatelessWidget {
                 }
 
                 final data = snap2.data!.data()! as Map<String, dynamic>;
-
-                // Lấy trạng thái hoạt động
                 final bool isOnline = data['status'] == 'online';
 
                 return ListTile(
-                  // THAY ĐỔI 2: Dùng Stack để gắn chấm xanh lên Avatar
                   leading: Stack(
                     children: [
+                      // 🔴 THAY ĐỔI: Dùng CachedNetworkImageProvider để lưu cache ảnh
                       CircleAvatar(
                         radius: 22,
+                        backgroundColor: Colors.grey.shade200, // Thêm màu nền khi ảnh đang tải
                         backgroundImage: data['avatar'] != null
-                            ? NetworkImage(data['avatar'])
+                            ? CachedNetworkImageProvider(data['avatar'])
                             : null,
                         child: data['avatar'] == null
-                            ? const Icon(Icons.person)
+                            ? const Icon(Icons.person, color: Colors.grey)
                             : null,
                       ),
-                      // Dấu chấm trạng thái
                       Positioned(
                         right: 0,
                         bottom: 0,
@@ -80,10 +78,7 @@ class FriendsListTab extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: isOnline ? Colors.green : Colors.grey.shade400,
                             shape: BoxShape.circle,
-                            border: Border.all(
-                              color: Colors.white, // Viền trắng để nổi bật trên avatar
-                              width: 2,
-                            ),
+                            border: Border.all(color: Colors.white, width: 2),
                           ),
                         ),
                       ),
@@ -120,8 +115,9 @@ class FriendsListTab extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (_) {
-        // Trong bottom sheet, ta cũng lấy trạng thái mới nhất
         return FutureBuilder<DocumentSnapshot>(
+          // Lấy dữ liệu 1 lần. Nếu máy đang mất mạng, hàm get() này mặc định cũng sẽ
+          // tự lôi dữ liệu từ bộ nhớ cache cục bộ ra, bạn không cần phải viết thêm logic!
           future: FirebaseFirestore.instance
               .collection('users')
               .doc(friendUid)
@@ -151,16 +147,17 @@ class FriendsListTab extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // THAY ĐỔI 3: Hiển thị chấm xanh trong chi tiết người dùng
                   Stack(
                     children: [
+                      // 🔴 THAY ĐỔI: Dùng CachedNetworkImageProvider cho ảnh ở BottomSheet
                       CircleAvatar(
                         radius: 44,
+                        backgroundColor: Colors.grey.shade200,
                         backgroundImage: data['avatar'] != null
-                            ? NetworkImage(data['avatar'])
+                            ? CachedNetworkImageProvider(data['avatar'])
                             : null,
                         child: data['avatar'] == null
-                            ? const Icon(Icons.person, size: 40)
+                            ? const Icon(Icons.person, size: 40, color: Colors.grey)
                             : null,
                       ),
                       Positioned(
@@ -178,24 +175,16 @@ class FriendsListTab extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
 
+                  // ... (Phần code hiển thị Text, Nút bấm bên dưới giữ nguyên y hệt như cũ) ...
+                  const SizedBox(height: 16),
                   Text(
                     data['username'] ?? '',
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                   ),
-
-                  // Chữ "Đang hoạt động" nhỏ ở dưới tên
                   Text(
                     isOnline ? 'Đang hoạt động' : 'Ngoại tuyến',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: isOnline ? Colors.green : Colors.grey,
-                      fontWeight: FontWeight.w500,
-                    ),
+                    style: TextStyle(fontSize: 14, color: isOnline ? Colors.green : Colors.grey, fontWeight: FontWeight.w500),
                   ),
 
                   if ((data['bio'] as String?)?.isNotEmpty ?? false) ...[

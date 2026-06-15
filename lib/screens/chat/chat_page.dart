@@ -438,32 +438,17 @@ class _ChatPageState extends State<ChatPage> {
                               if (!isMe)
                                 CircleAvatar(
                                   radius: 18,
-
-                                  backgroundImage:
-                                  widget.receiverAvatar !=
-                                      null &&
-                                      widget.receiverAvatar!
-                                          .isNotEmpty
-                                      ? NetworkImage(
-                                    widget.receiverAvatar!,
-                                  )
+                                  backgroundColor: Colors.grey[300],
+                                  backgroundImage: widget.receiverAvatar != null && widget.receiverAvatar!.isNotEmpty
+                                      ? CachedNetworkImageProvider(widget.receiverAvatar!)
                                       : null,
-
-                                  backgroundColor:
-                                  Colors.grey[300],
-
-                                  child:
-                                  (widget.receiverAvatar ==
-                                      null ||
-                                      widget.receiverAvatar!
-                                          .isEmpty)
+                                  child: (widget.receiverAvatar == null || widget.receiverAvatar!.isEmpty)
                                       ? const Icon(
                                     Icons.person,
                                     color: Colors.black54,
                                   )
                                       : null,
                                 ),
-
                               if (!isMe)
                                 const SizedBox(width: 6),
 

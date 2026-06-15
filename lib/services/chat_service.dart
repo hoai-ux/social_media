@@ -1,7 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import '../models/chat_user_model.dart';
-import '../models/message_model.dart';
 
 class ChatService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -121,15 +121,28 @@ class ChatService {
         .collection("chat_rooms")
         .doc(chatRoomID)
         .collection("messages")
-        .where('receiverID', isEqualTo: currentUser.uid)
-        .where('status', isNotEqualTo: 'seen')
+        .where(
+      'receiverID',
+      isEqualTo: currentUser.uid,
+    )
+        .where(
+      'status',
+      isNotEqualTo: 'seen',
+    )
         .get();
 
+    final batch = _firestore.batch();
+
     for (var doc in messages.docs) {
-      await doc.reference.update({
-        'status': 'seen',
-      });
+      batch.update(
+        doc.reference,
+        {
+          'status': 'seen',
+        },
+      );
     }
+
+    await batch.commit();
   }
 
   // =========================
@@ -302,7 +315,9 @@ class ChatService {
         lastMessages: lastMessages,
       );
     } catch (e) {
-      print("Error getting user info: $e");
+        if (kDebugMode) {
+        print("Error getting user info: $e");
+      }
       return null;
     }
   }

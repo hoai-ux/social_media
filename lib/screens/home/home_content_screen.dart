@@ -17,14 +17,16 @@ class HomeContentScreen extends StatefulWidget {
   State<HomeContentScreen> createState() => _HomeContentScreenState();
 }
 
-class _HomeContentScreenState extends State<HomeContentScreen> {
+class _HomeContentScreenState extends State<HomeContentScreen> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
   final TextEditingController _searchController = TextEditingController();
   final String _defaultAvatarUrl =
       "https://cdn2.fptshop.com.vn/small/avatar_trang_1_cd729c335b.jpg";
   final UserService _userService = UserService();
   final PostService _postService = PostService();
+  Stream<List<PostModel>>? _postsStream;
 
-  late Future<List<PostModel>> _posts;
   String _avatarUrl = "";
   String _currentUserId = "";
   List<String> _friendIds = [];
@@ -58,7 +60,7 @@ class _HomeContentScreenState extends State<HomeContentScreen> {
         setState(() {
           _avatarUrl = avatarUrl.isNotEmpty ? avatarUrl : _defaultAvatarUrl;
           _friendIds = friends;
-          _posts = _postService.loadAllPosts();
+          _postsStream = _postService.getPostsStream();
           _isLoadingUser = false;
         });
       } catch (e) {
@@ -72,6 +74,7 @@ class _HomeContentScreenState extends State<HomeContentScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.blueAccent,
@@ -113,7 +116,7 @@ class _HomeContentScreenState extends State<HomeContentScreen> {
     );
     if (result == true) {
       setState(() {
-        _posts = _postService.loadAllPosts();
+        _postsStream = _postService.getPostsStream();
       });
     }
   }
@@ -158,47 +161,62 @@ class _HomeContentScreenState extends State<HomeContentScreen> {
   Widget _buildPostsList() {
     if (_isLoadingUser) return const Center(child: CircularProgressIndicator());
 
-    return FutureBuilder<List<PostModel>>(
-      future: _posts,
+    return StreamBuilder<List<PostModel>>(
+      stream: _postsStream,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        } else if (snapshot.hasError) {
-          return Center(child: Text('Đã có lỗi xảy ra: ${snapshot.error}'));
-        } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
-          return const Center(child: Text('Chưa có bài đăng nào.'));
+          return const Center(
+            child: CircularProgressIndicator(),
+          );
         }
 
-        final posts =
-            snapshot.data!.where((post) {
-              switch (post.visibility) {
-                case 'public':
-                  return true;
-                case 'friend':
-                  return _friendIds.contains(post.userId) ||
-                      post.userId == _currentUserId;
-                case 'private':
-                  return post.userId == _currentUserId;
-                default:
-                  return false;
-              }
-            }).toList();
-
-        if (posts.isEmpty) {
-          return const Center(child: Text('Không có bài đăng hiển thị.'));
+        if (snapshot.hasError) {
+          return Center(
+            child: Text(
+              'Đã có lỗi xảy ra: ${snapshot.error}',
+            ),
+          );
         }
+
+        if (!snapshot.hasData || snapshot.data!.isEmpty) {
+          return const Center(
+            child: Text('Chưa có bài đăng nào'),
+          );
+        }
+
+        final posts = snapshot.data!
+            .where((post) {
+          switch (post.visibility) {
+            case 'public':
+              return true;
+
+            case 'friend':
+              return _friendIds.contains(post.userId) ||
+                  post.userId == _currentUserId;
+
+            case 'private':
+              return post.userId == _currentUserId;
+
+            default:
+              return false;
+          }
+        })
+            .toList();
 
         return ListView.builder(
+          cacheExtent: 1000,
           itemCount: posts.length,
-          itemBuilder:
-              (context, index) => PostItemWidget(
-                post: posts[index],
-                currentUserId: _currentUserId,
-                onPostEdited:
-                    () => setState(() => _posts = _postService.loadAllPosts()),
-                onPostDeleted:
-                    () => setState(() => _posts = _postService.loadAllPosts()),
-              ),
+          itemBuilder: (context, index) {
+            return PostItemWidget(
+              key: ValueKey(posts[index].postId),
+              post: posts[index],
+              currentUserId: _currentUserId,
+
+              onPostEdited: () {},
+
+              onPostDeleted: () {},
+            );
+          },
         );
       },
     );
