@@ -20,7 +20,7 @@ dependencies:
   provider: ^6.1.2
   google_fonts: ^6.1.0
   intl: ^0.18.1
-  http: ^1.4.0
+  http: ^1.6.0
   path: ^1.9.0
   video_player: ^2.5.0
   crypto: ^3.0.6
@@ -30,6 +30,10 @@ dependencies:
   zego_uikit_prebuilt_call: ^4.22.2
   zego_uikit_signaling_plugin: ^2.8.21
   email_otp: ^3.1.0
+  firebase_messaging: ^15.2.10
+  flutter_callkit_incoming: ^3.0.0
+  uuid: ^4.5.3
+  googleapis_auth: ^2.3.2
 
 dev_dependencies:
   flutter_test:

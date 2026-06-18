@@ -1,7 +1,12 @@
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:googleapis_auth/auth_io.dart';
+import 'package:http/http.dart' as http;
 import '../models/chat_user_model.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class ChatService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -315,7 +320,7 @@ class ChatService {
         lastMessages: lastMessages,
       );
     } catch (e) {
-        if (kDebugMode) {
+      if (kDebugMode) {
         print("Error getting user info: $e");
       }
       return null;
@@ -351,11 +356,12 @@ class ChatService {
       );
     }).toList();
   }
+
   // =========================
   // CALL SIGNALING (BẮN TÍN HIỆU GỌI)
   // =========================
 
-  // 1. Gửi tín hiệu gọi đến máy người nhận
+  // 1. Gửi tín hiệu gọi đến máy người nhận (Dành cho Foreground)
   Future<void> sendCallSignal({
     required String receiverID,
     required bool isVideo,
@@ -386,5 +392,84 @@ class ChatService {
     if (currentUser == null) return const Stream.empty();
 
     return _firestore.collection('call_signals').doc(currentUser.uid).snapshots();
+  }
+
+  // 4. Bắn tín hiệu CallKit trực tiếp qua Google Cloud Messaging (Dành cho Background/Terminated)
+  Future<void> sendCallNotificationDirectly({
+    required String receiverToken,
+    required String roomID,
+    required String callerName,
+    required String callerAvatar,
+    required bool isVideo,
+  }) async {
+    try {
+      final jsonString = dotenv.env['FIREBASE_KEY'];
+
+      if (jsonString == null || jsonString.isEmpty) {
+        if (kDebugMode) print("❌ Không tìm thấy FIREBASE_KEY trong .env");
+        return;
+      }
+
+      // 2. Chuyển đổi chuỗi thành Credentials
+      final credentials = ServiceAccountCredentials.fromJson(jsonString);
+
+      // Lấy Access Token từ hệ thống Google
+      final scopes = ['https://www.googleapis.com/auth/firebase.messaging'];
+      final client = await clientViaServiceAccount(credentials, scopes);
+      final accessToken = client.credentials.accessToken.data;
+
+      // Gắn đúng Project ID của ứng dụng
+      const projectId = 'socialmediaapp-df3fa';
+      final url = 'https://fcm.googleapis.com/v1/projects/$projectId/messages:send';
+
+      // Gói dữ liệu CallKit
+      final messagePayload = {
+        "message": {
+          "token": receiverToken,
+          "data": {
+            "type": "call",
+            "roomID": roomID,
+            "callerName": callerName,
+            "callerAvatar": callerAvatar,
+            "isVideo": isVideo ? "true" : "false"
+          },
+          "android": {
+            "priority": "high"
+          },
+          "apns": {
+            "payload": {
+              "aps": {
+                "content-available": 1
+              }
+            },
+            "headers": {
+              "apns-priority": "10"
+            }
+          }
+        }
+      };
+
+      // Bắn thông báo đi
+      final response = await http.post(
+        Uri.parse(url),
+        headers: {
+          'Authorization': 'Bearer $accessToken',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode(messagePayload),
+      );
+
+      if (kDebugMode) {
+        if (response.statusCode == 200) {
+          print("✅ Đã bắn CallKit thành công!");
+        } else {
+          print("❌ Lỗi bắn CallKit: ${response.body}");
+        }
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print("❌ Lỗi ngoại lệ khi bắn CallKit: $e");
+      }
+    }
   }
 }

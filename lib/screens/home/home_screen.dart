@@ -8,6 +8,7 @@ import '../home/home_content_screen.dart';
 import '../chat/chat_screen.dart';
 import '../profile/profile_screen.dart';
 import '../friend/friend_screens.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -27,6 +28,41 @@ class _HomeScreenState extends State<HomeScreen> {
     const ChatScreen(),
     const ProfileScreen()
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _saveDeviceToken();
+  }
+
+  // THÊM ĐOẠN NÀY: Hàm lưu FCM Token
+  Future<void> _saveDeviceToken() async {
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null) return;
+
+    try {
+      // 1. Lấy mã Token của máy điện thoại này
+      String? fcmToken = await FirebaseMessaging.instance.getToken();
+
+      if (fcmToken != null) {
+        // 2. Lưu lên Firestore (Lưu ý: Thay 'users' bằng đúng tên bảng chứa thông tin user của bạn)
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(currentUser.uid)
+            .update({'fcmToken': fcmToken});
+      }
+
+      // 3. Lắng nghe nếu hệ thống tự động đổi Token mới thì cập nhật lại
+      FirebaseMessaging.instance.onTokenRefresh.listen((newToken) {
+        FirebaseFirestore.instance
+            .collection('users')
+            .doc(currentUser.uid)
+            .update({'fcmToken': newToken});
+      });
+    } catch (e) {
+      debugPrint("Lỗi lưu FCM Token: $e");
+    }
+  }
 
   void _onPress(int value) {
     setState(() {

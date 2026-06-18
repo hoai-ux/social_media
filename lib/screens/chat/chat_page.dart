@@ -238,32 +238,59 @@ class _ChatPageState extends State<ChatPage> {
   // Nhớ import ở đầu file: import 'package:permission_handler/permission_handler.dart';
 
   Future<void> _startCall(bool isVideo) async {
-    // 1. Khai báo các quyền cần thiết tùy thuộc vào loại cuộc gọi
+    // 1. Khai báo và yêu cầu quyền
     final permissions = isVideo
         ? [Permission.camera, Permission.microphone]
         : [Permission.microphone];
 
-    // 2. Yêu cầu quyền
     Map<Permission, PermissionStatus> statuses = await permissions.request();
 
-    // 3. Kiểm tra xem người dùng đã cấp đủ quyền chưa
     bool allGranted = isVideo
         ? (statuses[Permission.camera]!.isGranted && statuses[Permission.microphone]!.isGranted)
         : statuses[Permission.microphone]!.isGranted;
 
     if (allGranted) {
-      // 1. Bắn tín hiệu gọi cho người nhận
       final currentUser = FirebaseAuth.instance.currentUser!;
+      final callerName = currentUser.displayName ?? 'Người dùng';
+      final callerAvatar = currentUser.photoURL ?? '';
+
+      // 2. Bắn tín hiệu gọi vào Firestore (Dành cho lúc người nhận đang mở sẵn app)
       await _chatService.sendCallSignal(
         receiverID: widget.receiverID,
         isVideo: isVideo,
-        callerName: currentUser.displayName ?? 'Người dùng',
-        callerAvatar: currentUser.photoURL, // Hoặc field avatar của user hiện tại
+        callerName: callerName,
+        callerAvatar: callerAvatar,
       );
+
+      // 3. THÊM MỚI: Bắn thông báo CallKit (Dành cho lúc người nhận đã vuốt tắt app)
+      try {
+        // Tìm FCM Token của người nhận trong bảng users
+        final receiverDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(widget.receiverID)
+            .get();
+
+        final receiverToken = receiverDoc.data()?['fcmToken'];
+
+        // Nếu họ có token, tiến hành bắn CallKit
+        if (receiverToken != null && receiverToken.toString().trim().isNotEmpty) {
+          final roomID = _chatService.getChatRoomID(currentUser.uid, widget.receiverID);
+
+          await _chatService.sendCallNotificationDirectly(
+            receiverToken: receiverToken,
+            roomID: roomID,
+            callerName: callerName,
+            callerAvatar: callerAvatar,
+            isVideo: isVideo,
+          );
+        }
+      } catch (e) {
+        debugPrint("Lỗi lấy Token hoặc bắn CallKit: $e");
+      }
 
       if (!mounted) return;
 
-      // 2. Đẩy sang màn hình gọi
+      // 4. Chuyển mình sang màn hình gọi Zego
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -272,9 +299,14 @@ class _ChatPageState extends State<ChatPage> {
             receiverUsername: widget.receiverUsername,
             receiverAvatar: widget.receiverAvatar,
             isVideoCall: isVideo,
-            isCaller: true, // THÊM DÒNG NÀY: Khẳng định đây là người gọi đi
+            isCaller: true, // Xác nhận mình là người gọi
           ),
         ),
+      );
+    } else {
+      // (Tùy chọn) Hiện thông báo nếu người dùng không cấp quyền
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Cần cấp quyền camera/mic để thực hiện cuộc gọi')),
       );
     }
   }
